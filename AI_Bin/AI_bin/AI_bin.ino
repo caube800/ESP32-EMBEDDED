@@ -25,9 +25,9 @@ int servoAngle = 180;
 
 LiquidCrystal_I2C lcd(0x27, 16, 2);
 
-const float EMPTY_KPH = 7.89;
+const float EMPTY_KPH = 8.7;
 const float FULL_KPH  = 2.9;
-const float EMPTY_PH  = 8.45;
+const float EMPTY_PH  = 8.57;
 const float FULL_PH   = 1.7;
 
 volatile unsigned long startEchoKPH = 0, durationKPH = 0;
@@ -39,11 +39,17 @@ float percentKPH = 0.0, percentPH = 0.0;
 float prevPercentKPH = -1.0, prevPercentPH = -1.0;
 unsigned long prevTimeKPH = 0, prevTimePH = 0;
 float kph_rate_ewma = 0.0, ph_rate_ewma = 0.0;
-const float ALPHA = 0.25;
+volatile float currentDistKPH = 0.0; 
+volatile float currentDistPH = 0.0;  
+const float ALPHA = 0.05;
 
 const char* ntpServer = "pool.ntp.org";
 const long  gmtOffset_sec = 7 * 3600;
 const int   daylightOffset_sec = 0;
+
+unsigned long lastRateCalcKPH = 0; // Biến kiểm soát thời gian tính rate
+unsigned long lastRateCalcPH = 0;
+const unsigned long RATE_INTERVAL = 10000; // Tính tốc độ mỗi 10 giây
 
 String phFullAt = "--:--";
 String kphFullAt = "--:--";
@@ -84,43 +90,73 @@ float readNewSensor() {
 }
 
 void TaskMeasureKPH(void* pvParams) {
+  // Biến static lưu giá trị đã lọc của vòng lặp trước
+  static float smoothDistKPH = 0.0; 
+
   for (;;) {
     digitalWrite(TRIG_PIN, LOW);
     delayMicroseconds(4);
     digitalWrite(TRIG_PIN, HIGH);
     delayMicroseconds(10);
     digitalWrite(TRIG_PIN, LOW);
-
+    
     unsigned long start = millis();
     while (!kphReady && millis() - start < 50) taskYIELD();
+    
     if (kphReady) {
       noInterrupts();
       unsigned long d = durationKPH;
       kphReady = false;
       interrupts();
-      float dist = durationToCm(d);
-      float p = calcPercent(dist, EMPTY_KPH, FULL_KPH);
+      
+      // 1. Tính khoảng cách thô
+      float rawDist = durationToCm(d);
 
-      unsigned long now = millis();
-      if (prevPercentKPH >= 0) {
-        float delta = p - prevPercentKPH;
-        float hours = (now - prevTimeKPH) / 3600000.0;
-        if (hours > 0) {
-          float rate = delta / hours;
-          kph_rate_ewma = (kph_rate_ewma == 0.0) ? rate : (ALPHA * rate + (1 - ALPHA) * kph_rate_ewma);
-        }
+      // 2. LỌC NHIỄU (Low Pass Filter)
+      // Nếu lần đầu đo hoặc giá trị tào lao, lấy luôn giá trị mới
+      if (smoothDistKPH == 0.0 || smoothDistKPH > 500) {
+          smoothDistKPH = rawDist;
+      } else {
+          // Công thức: Mới = 90% Cũ + 10% Mới -> Rất mượt
+          smoothDistKPH = 0.9 * smoothDistKPH + 0.1 * rawDist;
       }
-      prevPercentKPH = p;
-      prevTimeKPH = now;
-      percentKPH = p;
+
+      // Cập nhật biến global để in ra Serial kiểm tra
+      currentDistKPH = smoothDistKPH;
+
+      // 3. Tính phần trăm dựa trên khoảng cách ĐÃ LỌC
+      float p = calcPercent(smoothDistKPH, EMPTY_KPH, FULL_KPH);
+      percentKPH = p; // Cập nhật hiển thị LCD ngay lập tức
+
+      // 4. TÍNH TỐC ĐỘ (RATE) - CHỈ TÍNH MỖI 10 GIÂY
+      unsigned long now = millis();
+      if (now - lastRateCalcKPH >= RATE_INTERVAL) {
+        if (prevPercentKPH >= 0) {
+          float delta = p - prevPercentKPH;
+          // Tính giờ thực tế trôi qua (khoảng ~10s)
+          float hours = (now - lastRateCalcKPH) / 3600000.0;
+          
+          if (hours > 0) {
+            float rate = delta / hours;
+            // Áp dụng EWMA với ALPHA nhỏ (0.05)
+            kph_rate_ewma = (kph_rate_ewma == 0.0) ? rate : (ALPHA * rate + (1 - ALPHA) * kph_rate_ewma);
+          }
+        }
+        // Lưu lại mốc thời gian và phần trăm hiện tại cho lần tính sau
+        prevPercentKPH = p;
+        lastRateCalcKPH = now;
+      }
     }
     vTaskDelay(pdMS_TO_TICKS(400));
   }
 }
 
 void TaskMeasurePH(void* pvParams) {
+  // Biến static lưu giá trị đã lọc của vòng lặp trước
+  static float smoothDistPH = 0.0;
+
   for (;;) {
-    vTaskDelay(pdMS_TO_TICKS(150));
+    vTaskDelay(pdMS_TO_TICKS(150)); // Lệch pha để tránh nhiễu chéo với KPH
     digitalWrite(TRIG_PIN, LOW);
     delayMicroseconds(4);
     digitalWrite(TRIG_PIN, HIGH);
@@ -136,21 +172,38 @@ void TaskMeasurePH(void* pvParams) {
       phReady = false;
       interrupts();
 
-      float dist = durationToCm(d);
-      float p = calcPercent(dist, EMPTY_PH, FULL_PH);
+      // 1. Tính khoảng cách thô
+      float rawDist = durationToCm(d);
 
-      unsigned long now = millis();
-      if (prevPercentPH >= 0) {
-        float delta = p - prevPercentPH;
-        float hours = (now - prevTimePH) / 3600000.0;
-        if (hours > 0) {
-          float rate = delta / hours;
-          ph_rate_ewma = (ph_rate_ewma == 0.0) ? rate : (ALPHA * rate + (1 - ALPHA) * ph_rate_ewma);
-        }
+      // 2. LỌC NHIỄU (Low Pass Filter)
+      if (smoothDistPH == 0.0 || smoothDistPH > 500) {
+          smoothDistPH = rawDist;
+      } else {
+          smoothDistPH = 0.9 * smoothDistPH + 0.1 * rawDist;
       }
-      prevPercentPH = p;
-      prevTimePH = now;
-      percentPH = p;
+
+      // Cập nhật biến global để in ra Serial
+      currentDistPH = smoothDistPH;
+
+      // 3. Tính phần trăm dựa trên khoảng cách ĐÃ LỌC
+      float p = calcPercent(smoothDistPH, EMPTY_PH, FULL_PH);
+      percentPH = p; // Cập nhật hiển thị ngay
+
+      // 4. TÍNH TỐC ĐỘ (RATE) - CHỈ TÍNH MỖI 10 GIÂY
+      unsigned long now = millis();
+      if (now - lastRateCalcPH >= RATE_INTERVAL) {
+        if (prevPercentPH >= 0) {
+          float delta = p - prevPercentPH;
+          float hours = (now - lastRateCalcPH) / 3600000.0;
+          
+          if (hours > 0) {
+            float rate = delta / hours;
+            ph_rate_ewma = (ph_rate_ewma == 0.0) ? rate : (ALPHA * rate + (1 - ALPHA) * ph_rate_ewma);
+          }
+        }
+        prevPercentPH = p;
+        lastRateCalcPH = now;
+      }
     }
     vTaskDelay(pdMS_TO_TICKS(400));
   }
@@ -233,8 +286,17 @@ void setup() {
 
 void loop() {
   float d = readNewSensor();
-  Serial.print("Distance NEW: ");
-  Serial.println(d);
+  Serial.print("NEW: ");
+  Serial.print(d);
+  Serial.print(" cm | KPH: ");
+  Serial.print(currentDistKPH);
+  Serial.print(" cm (");
+  Serial.print(percentKPH);
+  Serial.print("%) | PH: ");
+  Serial.print(currentDistPH);
+  Serial.print(" cm (");
+  Serial.print(percentPH);
+  Serial.println("%)");
 
   if (d < 5.0) {
     if (servoAngle != 90) {
