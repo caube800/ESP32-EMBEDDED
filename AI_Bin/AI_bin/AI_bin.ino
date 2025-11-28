@@ -90,7 +90,6 @@ float readNewSensor() {
 }
 
 void TaskMeasureKPH(void* pvParams) {
-  // Biến static lưu giá trị đã lọc của vòng lặp trước
   static float smoothDistKPH = 0.0; 
 
   for (;;) {
@@ -108,41 +107,29 @@ void TaskMeasureKPH(void* pvParams) {
       unsigned long d = durationKPH;
       kphReady = false;
       interrupts();
-      
-      // 1. Tính khoảng cách thô
       float rawDist = durationToCm(d);
 
-      // 2. LỌC NHIỄU (Low Pass Filter)
-      // Nếu lần đầu đo hoặc giá trị tào lao, lấy luôn giá trị mới
       if (smoothDistKPH == 0.0 || smoothDistKPH > 500) {
           smoothDistKPH = rawDist;
       } else {
-          // Công thức: Mới = 90% Cũ + 10% Mới -> Rất mượt
           smoothDistKPH = 0.9 * smoothDistKPH + 0.1 * rawDist;
       }
-
-      // Cập nhật biến global để in ra Serial kiểm tra
       currentDistKPH = smoothDistKPH;
 
-      // 3. Tính phần trăm dựa trên khoảng cách ĐÃ LỌC
       float p = calcPercent(smoothDistKPH, EMPTY_KPH, FULL_KPH);
-      percentKPH = p; // Cập nhật hiển thị LCD ngay lập tức
+      percentKPH = p; 
 
-      // 4. TÍNH TỐC ĐỘ (RATE) - CHỈ TÍNH MỖI 10 GIÂY
       unsigned long now = millis();
       if (now - lastRateCalcKPH >= RATE_INTERVAL) {
         if (prevPercentKPH >= 0) {
           float delta = p - prevPercentKPH;
-          // Tính giờ thực tế trôi qua (khoảng ~10s)
           float hours = (now - lastRateCalcKPH) / 3600000.0;
           
           if (hours > 0) {
             float rate = delta / hours;
-            // Áp dụng EWMA với ALPHA nhỏ (0.05)
             kph_rate_ewma = (kph_rate_ewma == 0.0) ? rate : (ALPHA * rate + (1 - ALPHA) * kph_rate_ewma);
           }
         }
-        // Lưu lại mốc thời gian và phần trăm hiện tại cho lần tính sau
         prevPercentKPH = p;
         lastRateCalcKPH = now;
       }
@@ -152,11 +139,10 @@ void TaskMeasureKPH(void* pvParams) {
 }
 
 void TaskMeasurePH(void* pvParams) {
-  // Biến static lưu giá trị đã lọc của vòng lặp trước
   static float smoothDistPH = 0.0;
 
   for (;;) {
-    vTaskDelay(pdMS_TO_TICKS(150)); // Lệch pha để tránh nhiễu chéo với KPH
+    vTaskDelay(pdMS_TO_TICKS(150)); 
     digitalWrite(TRIG_PIN, LOW);
     delayMicroseconds(4);
     digitalWrite(TRIG_PIN, HIGH);
@@ -171,25 +157,18 @@ void TaskMeasurePH(void* pvParams) {
       unsigned long d = durationPH;
       phReady = false;
       interrupts();
-
-      // 1. Tính khoảng cách thô
       float rawDist = durationToCm(d);
 
-      // 2. LỌC NHIỄU (Low Pass Filter)
       if (smoothDistPH == 0.0 || smoothDistPH > 500) {
           smoothDistPH = rawDist;
       } else {
           smoothDistPH = 0.9 * smoothDistPH + 0.1 * rawDist;
       }
 
-      // Cập nhật biến global để in ra Serial
       currentDistPH = smoothDistPH;
-
-      // 3. Tính phần trăm dựa trên khoảng cách ĐÃ LỌC
       float p = calcPercent(smoothDistPH, EMPTY_PH, FULL_PH);
-      percentPH = p; // Cập nhật hiển thị ngay
+      percentPH = p; 
 
-      // 4. TÍNH TỐC ĐỘ (RATE) - CHỈ TÍNH MỖI 10 GIÂY
       unsigned long now = millis();
       if (now - lastRateCalcPH >= RATE_INTERVAL) {
         if (prevPercentPH >= 0) {
