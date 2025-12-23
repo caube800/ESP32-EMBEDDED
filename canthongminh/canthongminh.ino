@@ -9,21 +9,17 @@
 #include "Adafruit_Thermal.h"
 #include "HardwareSerial.h"
 
-// HX711 config
 #define DOUT  19
 #define CLK   18
 HX711 scale(DOUT, CLK);
 
-// Blynk credentials
 char auth[] = "UKcg6qW4e5lorfN9rcwziawSkKp1Lk2w";
 char ssid[] = "Minh Ne";
 char pass[] = "88888888";
 
-// LCD 16x2
 LiquidCrystal lcd(32, 33, 25, 26, 27, 14);
 
-// Thermal printer config
-HardwareSerial mySerial(2); // UART2
+HardwareSerial mySerial(2); 
 Adafruit_Thermal printer(&mySerial);
 
 // Calibration & pricing
@@ -33,7 +29,7 @@ float weight_kg = 0;
 float last_weight_gram = -1;
 long price = 0;
 long last_price = -1;
-int unit_price = 0; // Đơn giá theo VND/kg
+int unit_price = 0; 
 bool showPrice = false;
 unsigned long invoice_number = 1;
 
@@ -84,11 +80,11 @@ void setup() {
   lcd.clear();
   lcd.setCursor(2, 0);
   lcd.print("San sang can");
-  delay(1000); // Increased delay for readability
+  delay(1000); 
   lcd.clear();
   lcd.setCursor(3, 0);
   lcd.print("Khoi luong");
-  lcd.setCursor(7, 1); // Center "0 g" on 16x2 LCD
+  lcd.setCursor(7, 1); 
   lcd.print("0g");
 }
 
@@ -100,7 +96,7 @@ BLYNK_WRITE(V0) {
     scale.tare();
     weight_gram = 0;
     weight_kg = 0;
-    last_weight_gram = -1; // Force display update
+    last_weight_gram = -1; 
     delay(500);
     lcd.clear();
     lcd.setCursor(2, 0);
@@ -254,10 +250,9 @@ BLYNK_WRITE(V3) {
   int new_price = input.toInt();
   if (new_price >= 0 && new_price != unit_price) {
     unit_price = new_price;
-    // Recalculate price based on current weight
     float rounded_weight_kg = round(weight_kg * 100.0) / 100.0;
     price = round(rounded_weight_kg * unit_price);
-    last_price = -1; // Force display update
+    last_price = -1; 
   }
 }
 
@@ -267,7 +262,7 @@ BLYNK_WRITE(V4) {
   if (btn == 1) {
     unit_price = 0;
     price = 0;
-    last_price = -1; // Force display update
+    last_price = -1; 
     lcd.clear();
     lcd.setCursor(2, 0);
     lcd.print("Da reset gia");
@@ -300,48 +295,39 @@ void loop() {
   }
 
   scale.set_scale(calibration_factor);
-  weight_kg = scale.get_units(5); // Lấy trọng lượng theo kg
-  weight_gram = weight_kg * 1000.0; // Quy đổi sang gam để kiểm tra ngưỡng
+  weight_kg = scale.get_units(5); 
+  weight_gram = weight_kg * 1000.0; 
 
-  if (weight_gram < 2.0) { // Ngưỡng 2g để tránh nhiễu
-    //weight_gram = 0;
+  if (weight_gram < 2.0) { 
     weight_kg = 0;
     price = 0;
   } else {
-    // Làm tròn weight_kg đến 2 số thập phân để tính giá
     float rounded_weight_kg = round(weight_kg * 100.0) / 100.0;
-    price = round(rounded_weight_kg * unit_price); // Tính giá dựa trên kg đã làm tròn
+    price = round(rounded_weight_kg * unit_price);
   }
 
-  // Chỉ cập nhật hiển thị khi trọng lượng hoặc giá thay đổi
   if (weight_gram != last_weight_gram || price != last_price) {
     char displayStr[16];
     int cursorPos;
-
-    // Clear the second line completely to avoid residual characters
     lcd.setCursor(0, 1);
-    lcd.print("                "); // Clear the entire line
-
+    lcd.print("                "); 
     if (showPrice) {
       sprintf(displayStr, "%ld VND", price);
-      cursorPos = (16 - strlen(displayStr)) / 2; // Center the text
+      cursorPos = (16 - strlen(displayStr)) / 2; 
       lcd.setCursor(cursorPos, 1);
       lcd.print(displayStr);
     } else {
       if (weight_gram >= 2.0 && weight_gram > 1000) {
         sprintf(displayStr, "%.2fkg", weight_kg);
       } else {
-        // Explicitly handle zero weight to ensure "0 g" is displayed
         sprintf(displayStr, "%dg", (int)round(weight_gram));
       }
-      cursorPos = (16 - strlen(displayStr)) / 2; // Center the text
+      cursorPos = (16 - strlen(displayStr)) / 2; 
       lcd.setCursor(cursorPos, 1);
       lcd.print(displayStr);
     }
-
     last_weight_gram = weight_gram;
     last_price = price;
   }
-
   delay(300);
 }

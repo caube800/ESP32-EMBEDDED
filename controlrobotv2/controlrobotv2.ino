@@ -7,17 +7,13 @@
 #include "esp32-hal-ledc.h"
 #include <sstream>
 
-// Định nghĩa các chân và channel cho 6 servo và LED
 #define SERVO1_PIN 2
 #define SERVO2_PIN 14
 #define SERVO3_PIN 15
 #define SERVO4_PIN 13
 #define SERVO5_PIN 12
 #define SERVO6_PIN 4  
-//#define LIGHT_PIN 4 
 
-// Định nghĩa channel cho từng thiết bị
-//#define LIGHT_CHANNEL  1  // Channel cho LED
 #define SERVO1_CHANNEL 2  // Channel cho Servo 1
 #define SERVO2_CHANNEL 3  // Channel cho Servo 2
 #define SERVO3_CHANNEL 4  // Channel cho Servo 3
@@ -59,7 +55,6 @@ AsyncWebSocket wsCamera("/Camera");
 AsyncWebSocket wsServoInput("/ServoInput");
 uint32_t cameraClientId = 0;
 
-// HTML giao diện
 const char* htmlHomePage PROGMEM = R"HTMLHOMEPAGE(
 <!DOCTYPE html>
 <html>
@@ -209,8 +204,7 @@ void onServoInputWebSocketEvent(AsyncWebSocket *server, AsyncWebSocketClient *cl
       break;
     case WS_EVT_DISCONNECT:
       Serial.printf("WebSocket client #%u disconnected\n", client->id());
-      //ledcWriteChannel(LIGHT_CHANNEL, 0);    // Tắt LED
-      ledcWriteChannel(SERVO1_CHANNEL, 4875); // Reset servo về giữa
+      ledcWriteChannel(SERVO1_CHANNEL, 4875); 
       ledcWriteChannel(SERVO2_CHANNEL, 4875);
       ledcWriteChannel(SERVO3_CHANNEL, 4875);
       ledcWriteChannel(SERVO4_CHANNEL, 4875);
@@ -228,16 +222,9 @@ void onServoInputWebSocketEvent(AsyncWebSocket *server, AsyncWebSocketClient *cl
         std::getline(ss, value, ',');
         if (value != "") {
           int val = atoi(value.c_str());
-          
-          // In giá trị thay đổi ra Serial Monitor
           Serial.print(key.c_str());
           Serial.print(": ");
           Serial.println(val);
-          
-          // if (key == "Light") {
-          //   ledcWriteChannel(LIGHT_CHANNEL, val);
-          // }
-          // else 
           if (key == "Servo1") {
             if (val < 3250) val = 3250;
             else if (val > 6500) val = 6500;
@@ -296,7 +283,7 @@ void onCameraWebSocketEvent(AsyncWebSocket *server, AsyncWebSocketClient *client
 
 void setupCamera() {
   camera_config_t config;
-  config.ledc_channel = LEDC_CHANNEL_0;  // Channel 0 dành cho camera
+  config.ledc_channel = LEDC_CHANNEL_0;  
   config.ledc_timer = LEDC_TIMER_0;
   config.pin_d0 = Y2_GPIO_NUM;
   config.pin_d1 = Y3_GPIO_NUM;
@@ -339,11 +326,6 @@ void sendCameraPicture() {
 }
 
 void initServoAndFlash() {
-  // Gắn và cấu hình PWM cho LED với channel cụ thể
-  // ledcAttachChannel(LIGHT_PIN, 5000, 8, LIGHT_CHANNEL);  // 5000 Hz, 8-bit, channel 1
-  // ledcWriteChannel(LIGHT_CHANNEL, 0);                    // Tắt LED ban đầu
-  
-  // Gắn và cấu hình PWM cho 6 servo với các channel cụ thể
   ledcAttachChannel(SERVO1_PIN, 50, 16, SERVO1_CHANNEL);  // 50 Hz, 16-bit, channel 2
   ledcAttachChannel(SERVO2_PIN, 50, 16, SERVO2_CHANNEL);  // 50 Hz, 16-bit, channel 3
   ledcAttachChannel(SERVO3_PIN, 50, 16, SERVO3_CHANNEL);  // 50 Hz, 16-bit, channel 4
@@ -351,7 +333,6 @@ void initServoAndFlash() {
   ledcAttachChannel(SERVO5_PIN, 50, 16, SERVO5_CHANNEL);  // 50 Hz, 16-bit, channel 6
   ledcAttachChannel(SERVO6_PIN, 50, 16, SERVO6_CHANNEL);  // 50 Hz, 16-bit, channel 7
 
-  // Khởi tạo vị trí ban đầu cho servo
   ledcWriteChannel(SERVO1_CHANNEL, servo1Val);
   ledcWriteChannel(SERVO2_CHANNEL, servo2Val);
   ledcWriteChannel(SERVO3_CHANNEL, servo3Val);

@@ -6,9 +6,9 @@
 #include "time.h"
 #include <ESP32Servo.h>
 
-const char* WIFI_SSID = "Home";
-const char* WIFI_PASS = "hanh030874";
-const char* SERVER_URL = "http://192.168.1.9:5000/predict";
+const char* WIFI_SSID = "Minh Trong";
+const char* WIFI_PASS = "0123456789";
+const char* SERVER_URL = "http://172.20.10.7:5000/predict";
 
 const int TRIG_PIN = 18;
 const int ECHO_KPH = 12;
@@ -278,7 +278,7 @@ void loop() {
   Serial.println("%)");
 
   if (d < 5.0) {
-    if (servoAngle != 90) {
+    if (servoAngle != 900) {
       myservo.write(90);
       servoAngle = 90;
       Serial.println("Servo quay 90 do");

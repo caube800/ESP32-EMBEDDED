@@ -34,7 +34,6 @@ String Web_App_URL = "https://script.google.com/macros/s/AKfycbwUDEDgmXp9vwoUu6V
 #define ledIO 4          
 #define buzzer 5      
 
-// Cấu trúc dữ liệu sinh viên
 #define MAX_STUDENTS 20
 struct Student {
   String id;     
@@ -44,7 +43,7 @@ struct Student {
 Student students[MAX_STUDENTS];
 int studentCount = 0; 
 
-int runMode = 2; // Chế độ hoạt động: 1 = writeUIDSheet, 2 = writeLogSheet
+int runMode = 2; 
 
 bool btnIOState = HIGH;         
 unsigned long timeDelay = 0;    
@@ -108,7 +107,7 @@ void setup() {
     Serial.println("\nDa ket noi WiFi!");
     Serial.print("Dia chi IP: ");
     Serial.println(WiFi.localIP());
-    digitalWrite(On_Board_LED_PIN, HIGH); // Bật LED board khi kết nối thành công
+    digitalWrite(On_Board_LED_PIN, HIGH); 
 
     Blynk.begin(BLYNK_AUTH_TOKEN, ssid, pass);
     Serial.println("Da khoi tao Blynk.");
